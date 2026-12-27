@@ -8,6 +8,8 @@ release, `<n>` starts at 1 again. Each section names the exact upstream commit.
 
 ## [Unreleased]
 
+Based on ProjectPhysX/FluidX3D v3.9 + 7 commits (60db47c).
+
 ## [3.8-api.1]
 
 First release of FluidX3D-API. Based on ProjectPhysX/FluidX3D v3.8 + 10 commits (b85d64e).
