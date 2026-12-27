@@ -108,10 +108,10 @@ CMake: `add_fluidx3d_example(NAME cow EXTENSIONS FP16S EQUILIBRIUM_BOUNDARIES SU
 
 ## Releases
 
-FluidX3D-API makes its own releases. A version has the form `<FluidX3D version>-api.<n>`, for example `3.8-api.1`:
+FluidX3D-API makes its own releases. A version has the form `<FluidX3D version>-api.<n>`, for example `3.9-api.1`:
 the FluidX3D release that it is based on, and the number of the FluidX3D-API release on that base.
 [CHANGELOG.md](CHANGELOG.md) and the [releases page](https://github.com/meet-brad-ch/FluidX3D-API/releases) tell what
-each release changes. To use a release, check out its tag, for example `git checkout v3.8-api.1`.
+each release changes. To use a release, check out its tag, for example `git checkout v3.9-api.1`.
 
 To make a release:
 

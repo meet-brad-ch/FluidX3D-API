@@ -6,7 +6,7 @@ A version has the form `<upstream version>-api.<n>`, for example `3.8-api.1`: th
 is based on, and the number of the FluidX3D-API release on that base. When FluidX3D-API moves to a new FluidX3D
 release, `<n>` starts at 1 again. Each section names the exact upstream commit.
 
-## [Unreleased]
+## [3.9-api.1]
 
 Based on ProjectPhysX/FluidX3D v3.9 + 7 commits (60db47c).
 
@@ -15,6 +15,18 @@ Based on ProjectPhysX/FluidX3D v3.9 + 7 commits (60db47c).
   gives it in physical units, one heat flux per floor cell: `HeatFluxMap`, `SurfaceForcing::from_map()` and
   `HeatSourceBuilder::flux_map()`. For dry runs.
 - The example `warm_and_cool_ground`: a warm and a cool field side by side under a convective boundary layer.
+- `LBM::fv_inventory()`: the heat that `SCALAR_FV` conserves, read from the device (one domain).
+
+### Fixed
+- `BlowUpCheck` stops a run at a vertical speed of 30 m/s by default. The old limit was 40 m/s. With the default time
+  step rule of `CblDescription`, the lattice cannot hold more than 36.1 m/s, so the old limit was never reached.
+- `CblDescription` names the cause when the interval is not a whole number of time steps.
+
+### Changed
+- The core is FluidX3D v3.9 (it was v3.8), with faster `FP16S`, `FP16C` and `FP32` on CPUs and the fixes that the
+  [FluidX3D v3.9 release notes](https://github.com/ProjectPhysX/FluidX3D/releases/tag/v3.9) list.
+- `tools/configure.bat` removes an existing build directory before it configures, as `configure.sh` does. Paths and
+  CMake arguments can hold spaces.
 
 ## [3.8-api.1]
 
