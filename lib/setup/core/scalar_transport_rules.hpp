@@ -12,6 +12,7 @@ struct TransportBuild {
     bool diffusivity_fix = false; ///< THERMAL_DIFFUSIVITY_FIX: the D3Q7 rate makes alpha the diffusivity
     bool finite_volumes = false;  ///< SCALAR_FV: heat and water move by finite volumes, not by the D3Q7 lattices
     bool moisture = false;        ///< MOISTURE: the total water is a second scalar
+    bool heat_map = false;        ///< HEAT_MAP: each floor source cell has its own heat rate
     bool level_forcing = false;   ///< LEVEL_FORCING: a forcing per level (the sponge, the nudging)
     bool subgrid = false;         ///< SUBGRID: the Smagorinsky model, and with it the eddy heat diffusivity
     bool fp16_ddfs = false;       ///< FP16S or FP16C: the DDFs are stored as half floats

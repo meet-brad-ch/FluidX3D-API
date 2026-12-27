@@ -38,9 +38,9 @@ public:
     /// @brief Checks the description and builds the whole run on the device (see the class description).
     ///
     /// Ends the program with print_error() when the description is not valid (CblDescription::validate(), the fault
-    /// in the message), when a moist description is built without MOISTURE in the EXTENSIONS, and when the domain
-    /// planner refuses the box (for example a box that does not fit the devices' memory: Simulation catches the
-    /// planner's SetupError and calls print_error()).
+    /// in the message), when a moist description is built without MOISTURE or a heat flux map without HEAT_MAP in the
+    /// EXTENSIONS, and when the domain planner refuses the box (for example a box that does not fit the devices'
+    /// memory: Simulation catches the planner's SetupError and calls print_error()).
     /// @param description the run to build (copied)
     /// @throws SetupError for faults that validate() does not check: a nudging time scale that is not more than 0
     /// (WindNudging), a noise block that is not a whole number of cells (StartNoise::sequence(), in the start's
@@ -64,10 +64,7 @@ public:
         start.wind(wind);
         start.moisture(d.moist());
         start.apply();
-        HeatSourceBuilder sources = atmosphere_.heat_sources();
-        sources.surface_flux(d.surface().flux);
-        sources.patch(d.surface().patch);
-        sources.apply();
+        add_heat_sources();
         LevelForcing& forcing = atmosphere_.level_forcing();
         std::unique_ptr<LevelTerm> sponge = std::make_unique<SpongeTerm>(d.sponge(), d.sounding());
         forcing.add_term(std::move(sponge));
@@ -142,8 +139,8 @@ public:
 private:
     /// @brief Checks a description before the build.
     ///
-    /// Ends the program with print_error() when CblDescription::validate() throws (the fault in the message) or when
-    /// a moist description has no MOISTURE in the EXTENSIONS.
+    /// Ends the program with print_error() when CblDescription::validate() throws (the fault in the message), when a
+    /// moist description has no MOISTURE, or when a heat flux map has no HEAT_MAP in the EXTENSIONS.
     /// @param d the description
     /// @return a copy of d, unchanged
     static CblDescription validated(const CblDescription& d) {
@@ -157,7 +154,28 @@ private:
         if(moisture_missing) {
             print_error("ConvectiveBoundaryLayer: a moist description needs MOISTURE in the EXTENSIONS");
         }
+        const bool heat_map_missing = d.surface().map.has_value() && !current_build().heat_map;
+        if(heat_map_missing) {
+            print_error("ConvectiveBoundaryLayer: a heat flux map needs HEAT_MAP in the EXTENSIONS");
+        }
         return d;
+    }
+
+    /// @brief Gives the floor's heating to the core: the heat flux map, or the uniform flux with its patch.
+    /// @throws SetupError from HeatSourceBuilder::apply() for a map that does not fit (validate() finds it first)
+    void add_heat_sources() {
+        const SurfaceForcing& surface = description_.surface();
+        HeatSourceBuilder sources = atmosphere_.heat_sources();
+#ifdef HEAT_MAP
+        if(surface.map) {
+            sources.flux_map(*surface.map);
+            sources.apply();
+            return;
+        }
+#endif // HEAT_MAP
+        sources.surface_flux(surface.flux);
+        sources.patch(surface.patch);
+        sources.apply();
     }
 
     /// @brief Adds the nudging of the layer-mean wind to the start wind, as a NudgingTerm after the sponge.

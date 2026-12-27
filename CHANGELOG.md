@@ -10,6 +10,12 @@ release, `<n>` starts at 1 again. Each section names the exact upstream commit.
 
 Based on ProjectPhysX/FluidX3D v3.9 + 7 commits (60db47c).
 
+### Added
+- `HEAT_MAP`: a heat rate for each heated cell (`LBM::heat`), with the D3Q7 lattice and with `SCALAR_FV`. The Setup API
+  gives it in physical units, one heat flux per floor cell: `HeatFluxMap`, `SurfaceForcing::from_map()` and
+  `HeatSourceBuilder::flux_map()`. For dry runs.
+- The example `warm_and_cool_ground`: a warm and a cool field side by side under a convective boundary layer.
+
 ## [3.8-api.1]
 
 First release of FluidX3D-API. Based on ProjectPhysX/FluidX3D v3.8 + 10 commits (b85d64e).

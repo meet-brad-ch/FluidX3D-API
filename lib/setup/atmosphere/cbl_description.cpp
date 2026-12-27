@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace {
 
@@ -98,6 +99,13 @@ std::string LidRule::describe() const {
     return description;
 }
 
+SurfaceForcing SurfaceForcing::from_map(HeatFluxMap map) {
+    SurfaceForcing forcing{};
+    forcing.flux = map.mean();
+    forcing.map = std::move(map);
+    return forcing;
+}
+
 si::MoistureFlux SurfaceForcing::moisture_flux() const {
     if(!(bowen > 0.0)) {
         throw SetupError("SurfaceForcing: the Bowen ratio must be more than 0");
@@ -151,7 +159,7 @@ CblDescription CblDescription::with_extent(ColumnExtent extent) const {
 
 CblDescription CblDescription::with_surface(SurfaceForcing surface) const {
     CblDescription d = *this;
-    d.surface_ = surface;
+    d.surface_ = std::move(surface);
     return d;
 }
 
@@ -203,6 +211,7 @@ void CblDescription::validate() const {
     const AtmosphereGrid g{ grid() };
     validate_column(g);
     validate_patch(g);
+    validate_map(g);
     validate_forcing();
     const bool has_water{ sounding_.has_water() };
     if(moist_ && !has_water) {
@@ -277,6 +286,24 @@ void CblDescription::validate_patch(const AtmosphereGrid& g) const {
     const bool past_north{ north_edge > north_extent };
     if(too_wide || past_south || past_north) {
         throw SetupError("CblDescription: the heated patch is not inside the box");
+    }
+}
+
+void CblDescription::validate_map(const AtmosphereGrid& g) const {
+    if(!surface_.map) {
+        return;
+    }
+    const HeatFluxMap& map{ *surface_.map };
+    if(surface_.patch.active()) {
+        throw SetupError("CblDescription: a heat flux map and a heated patch cannot be used together (put the patch's flux into the map)");
+    }
+    if(moist_) {
+        throw SetupError("CblDescription: a heat flux map needs a dry run (the floor's moisture flux has no map)");
+    }
+    map.require_size(g.nx(), g.ny());
+    const bool mean_is_flux{ surface_.flux == map.mean() };
+    if(!mean_is_flux) {
+        throw SetupError("CblDescription: with a heat flux map, the floor's heat flux must be the map's mean (SurfaceForcing::from_map() sets it)");
     }
 }
 

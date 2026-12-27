@@ -138,6 +138,9 @@ public:
 #ifdef MOISTURE
 	Memory<float> Q; // total water of every cell as 1 + qt / def_q_scale (this fork)
 #endif // MOISTURE
+#ifdef HEAT_MAP
+	Memory<float> heat; // the temperature every TYPE_Y cell gains per time step, in place of heat_rate (this fork)
+#endif // HEAT_MAP
 #ifdef PARTICLES
 	Memory<float> particles; // particle positions
 #endif // PARTICLES
@@ -527,6 +530,9 @@ public:
 #ifdef MOISTURE
 	Memory_Container<float> Q; // total water of every cell as 1 + qt / def_q_scale (this fork)
 #endif // MOISTURE
+#ifdef HEAT_MAP
+	Memory_Container<float> heat; // the temperature every TYPE_Y cell gains per time step, in place of heat_rate (this fork)
+#endif // HEAT_MAP
 #ifdef PARTICLES
 	Memory<float>* particles; // particle positions
 #endif // PARTICLES
@@ -576,10 +582,13 @@ public:
 	float get_beta() const { return lbm_domain[0]->get_beta(); } // get thermal expansion coefficient
 	float get_heat_rate() const { return lbm_domain[0]->get_heat_rate(); } // get temperature added per time step to TYPE_Y fluid cells
 	float get_inv_prandtl_t() const { return lbm_domain[0]->get_inv_prandtl_t(); } // get 1/Pr_t of the eddy heat diffusivity
-	void set_heat_rate(const float heat_rate) { // set temperature added per time step to each fluid cell flagged TYPE_Y (TEMPERATURE)
+	void set_heat_rate(const float heat_rate) { // set temperature added per time step to each fluid cell flagged TYPE_Y (TEMPERATURE without HEAT_MAP)
 #ifndef TEMPERATURE
 		if(heat_rate!=0.0f) print_error("LBM::set_heat_rate() needs TEMPERATURE enabled.");
 #endif // TEMPERATURE
+#ifdef HEAT_MAP
+		print_error("LBM::set_heat_rate() has no effect with HEAT_MAP: fill LBM::heat instead, one rate per TYPE_Y cell.");
+#endif // HEAT_MAP
 		for(uint d=0u; d<get_D(); d++) lbm_domain[d]->set_heat_rate(heat_rate);
 	}
 #ifdef SCALAR_FV

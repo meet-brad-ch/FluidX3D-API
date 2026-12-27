@@ -38,7 +38,7 @@ FluidX3D/
 ├── third_party/               # Bundled third-party binaries
 │   ├── OpenCL/lib/           # OpenCL ICD loaders
 │   └── X11/                  # X11/Xrandr libraries
-└── examples/                  # Example simulations (41 total)
+└── examples/                  # Example simulations (43 total)
     ├── CMakeLists.txt
     ├── taylor_green_3d/
     │   ├── main.cpp            # Implements main_setup()

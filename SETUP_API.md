@@ -286,16 +286,28 @@ const RunSummary summary = run.run();
 - the lid is not above zi
 - the sponge does not start below the lid
 - the patch is not inside the box
+- a heat flux map comes with a patch or in a moist run, has another size than the floor, or its mean is not the flux
 - a moist run has no total water in the sounding
 - the domains split along z
 
 `run()` prints a PROGRESS line per interval, the CLOUD lines of a moist run and the RESULT lines of the checks. A w that is not finite (NaN or infinite) or |w| over 40 m/s stops the program (FAILED). The example `convective_boundary_layer` is written on this layer.
+
+**A heat flux for each floor cell.** `HeatFluxMap` replaces the uniform flux and the patch, for example for a warm field beside a cool one. It needs `HEAT_MAP` in the `EXTENSIONS` and a dry run:
+```cpp
+const AtmosphereGrid grid = cbl.grid();                                  // the map has the floor's cells
+std::vector<si::KinematicHeatFlux> fluxes(grid.nx() * grid.ny(), 0.12 * K * m / s);
+fluxes[x + y * grid.nx()] = 0.36 * K * m / s;                            // x from the west edge, y from the south edge
+const HeatFluxMap map = HeatFluxMap::of(grid.nx(), grid.ny(), fluxes);
+ConvectiveBoundaryLayer run(cbl.with_surface(SurfaceForcing::from_map(map))); // the forcing's flux is the map's mean
+```
+The map does not change during a run. `with_cell()` and `with_extent()` change the floor's cells, so make the map after them. `StageCapture` refuses a run with a map. With `HEAT_MAP`, a uniform flux and a patch work as before. The core gets one rate per cell in `LBM::heat` (4 bytes per cell), and `LBM::set_heat_rate()` stops the program. The example `warm_and_cool_ground` shows a map.
 
 **Middle: the parts.** `AtmosphereSimulation` owns the `Simulation` and its parts. Each part is usable alone:
 ```cpp
 AtmosphereSimulation atm(cbl.grid(), sounding.reference(), CblNumerics{}, std::nullopt);
 atm.start().sounding(sounding).noise(StartNoise::per_cell(0.1 * K, 300.0 * m, 2u)).apply();      // floor, lid, T, Q, u
 atm.heat_sources().surface_flux(0.24 * K * m / s).patch(patch).apply();                          // TYPE_Y, the 4x patch
+// with HEAT_MAP, in place of the flux and the patch: atm.heat_sources().flux_map(map).apply();
 atm.level_forcing().add_term(std::make_unique<SpongeTerm>(SpongeProfile::none(), sounding));
 atm.level_forcing().update(nullptr, std::nullopt);                                               // the core's level arrays
 atm.add_check(std::make_unique<BlowUpGuard>());
@@ -316,7 +328,7 @@ A user term (a `LevelTerm`) adds to step 5, a user check (a `RunCheck`) to step 
 
 **The values.** Unit tests check each value alone on the CPU, and the layers above use them unchanged:
 - the column: `Sounding` (idealized, tabulated, CSV), `TemperatureProfile`, `WaterContentProfile` and `SpeedProfile` (on one `ProfileTable` of plain numbers), `LevelGrid` and `AtmosphereGrid` (the heights of the cell centres above the floor's top), `MoistColumn` (the hydrostatic pressure, theta_v, the saturation adjustment)
-- the forcing: `PowerLawWind` (a `WindTarget`), `SpongeProfile`, `StartNoise`, `HeatedPatch`, `WindNudging`
+- the forcing: `PowerLawWind` (a `WindTarget`), `SpongeProfile`, `StartNoise`, `HeatedPatch`, `HeatFluxMap`, `WindNudging`
 - the diagnostics and the checks: `BoundaryLayerDiagnostics`, `CloudExtent`, `CloudBaseCheck`, `BlowUpCheck`. One converter, `si::LatticeConverter` (the cell, the time step, theta_0 as the lattice temperature 1 with 1 K per unit, 0.01 kg/kg per unit of the lattice moisture), gives every lattice number. `BoussinesqBuoyancy` gives the carrier force fz and beta = g dt^2 / (dx theta_0 |fz|).
 
 **Cell sizes.** Every length is in metres, so a description holds at any cell size. `TimeStepRule::constant_lattice_speed(0.04 * s, 2.5 * m)` keeps dx/dt at 62.5 m/s. The cost grows as dx^-4: `estimate()` gives the cells, the device memory per domain (with the halo) and the steps before a run. Domains split along x or y, never along z. The numerical floors stay lattice values: the viscosity 1e-5, and the scalars' 1e-4 with `SCALAR_FV` or 0.014 on the D3Q7 lattice. They scale with the grid, as an LES regularisation does. `Diffusivity::physical()` sets a physical value instead. `StartNoise::blocks()` gives the same start field at every cell size that divides the block.
@@ -413,6 +425,7 @@ The core's own examples configure everything in lattice units and cell indices. 
 | `lbm.u.read_from_device()` and index arithmetic | `sim.fields()` |
 | `beta = g dt^2 / dx / (theta_0 * -fz)`, `LBM(..., fz, ..., alpha, beta)` | `BoussinesqBuoyancy(9.81 * m / (s * s), theta_0)` with `sim.set_boussinesq_buoyancy()`; `CblNumerics` in the atmosphere layer |
 | `lbm.set_heat_rate(flux * dt / dx)`, `flags = TYPE_Y` (`TYPE_X\|TYPE_Y` for 4x) | `atm.heat_sources().surface_flux(0.24 * K * m / s).patch(HeatedPatch::disc(...)).apply()` |
+| `lbm.heat[n] = flux * dt / dx` per `TYPE_Y` cell (`HEAT_MAP`) | `atm.heat_sources().flux_map(HeatFluxMap::of(nx, ny, fluxes)).apply()` |
 | `lbm.set_level_forcing(fx, fy, rate, T_ref)` | `LevelForcing` with `SpongeTerm`, `NudgingTerm` or a user `LevelTerm` |
 | `lbm.set_level_moist(p, theta_v)`, `set_theta_0()`, `set_moisture_rate()` | `atm.moisture(MoistColumn::hydrostatic(sounding, levels), flux)` |
 | `T[n] = 1 + theta' + noise`, `Q[n] = 1 + qt / 0.01` per cell | `atm.start().sounding(s).noise(StartNoise::per_cell(...)).moisture(true).apply()` |

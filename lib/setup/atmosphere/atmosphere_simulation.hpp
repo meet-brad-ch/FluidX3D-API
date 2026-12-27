@@ -122,6 +122,8 @@ public:
     /// layer means, the inversion height (and the mixed layer's top while recording), the observers, the level forcing
     /// (the nudging), the PROGRESS line, the checks. A check's FAILED line stops the program (exit 1). Once per
     /// atmosphere.
+    ///
+    /// Ends the program with print_error() on a second call, and for a heat flux map with moist air.
     /// @param schedule the spin-up, the recorded time and the interval
     /// @param inversion zi at the start (the inversion height before the convection reaches it)
     /// @param sponge_from the sponge's start (the flux minimum is searched below it), or none
@@ -134,6 +136,10 @@ public:
             print_error("AtmosphereSimulation::run(): an atmosphere runs once");
         }
         ran_ = true;
+        const bool moist = moist_air_column() != nullptr;
+        if(moist && sources_.mapped) {
+            print_error("AtmosphereSimulation::run(): a heat flux map needs a dry run (the floor's moisture flux has no map)");
+        }
         const std::uint64_t spin = converter_.steps(schedule.spinup);
         const std::uint64_t record = converter_.steps(schedule.record);
         const std::uint64_t total = spin + record;
@@ -153,7 +159,7 @@ public:
     }
 
     /// @brief An FNV-1a hash of the set-up: the flags, rho, u, T (and Q) of every cell, the level arrays, the levels'
-    /// pressures and the scalars given to the core. Two set-ups with the same hash give the same run (the CBL
+    /// pressures, the scalars given to the core and, with a heat flux map, the heat rate of every cell. Two set-ups with the same hash give the same run (the CBL
     /// example's FINGERPRINT line).
     /// @return the hash
     std::uint64_t fingerprint() {
@@ -166,7 +172,7 @@ public:
             const std::size_t t_ref_bytes = a.T_ref.size() * sizeof(float);
             h.add(a.T_ref.data(), t_ref_bytes);
         }
-        float moisture_rate{ 0.0f };
+        float moisture_rate{ 0.0f }; // NOLINT(misc-const-correctness): a MOISTURE build writes it below
 #ifdef MOISTURE
         if(moist_) {
             const MoistColumn& column = moist_->column();
@@ -192,6 +198,11 @@ public:
         const float theta_0 = static_cast<float>(theta_0_kelvin);
         const float scalars[] = { momentum, alpha, expansion, force, heat_rate, inverse_prandtl, theta_0, moisture_rate };
         h.add(scalars, sizeof(scalars));
+#ifdef HEAT_MAP
+        if(sources_.mapped) { // a uniform floor keeps the hash of a build without HEAT_MAP: its flags and heat_rate say it all
+            hash_heat(h);
+        }
+#endif // HEAT_MAP
         const std::uint64_t hash = h.value();
         return hash;
     }
@@ -254,6 +265,19 @@ private:
 #endif // MOISTURE
         }
     }
+
+#ifdef HEAT_MAP
+    /// @brief Adds every cell's heat rate (LBM::heat) to a hash, in the core's cell order.
+    /// @param h the hash
+    void hash_heat(Fnv1a& h) {
+        LBM& lbm = sim_.lbm();
+        const ulong cells = lbm.get_N();
+        for(ulong n = 0u; n < cells; n++) {
+            const float rate = lbm.heat[n];
+            h.add(&rate, sizeof(rate));
+        }
+    }
+#endif // HEAT_MAP
 
     /// @brief What every interval of one run needs: the step counts, the heights' rules, the layer statistics.
     struct IntervalPlan {

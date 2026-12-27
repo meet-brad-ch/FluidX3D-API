@@ -12,6 +12,8 @@
 // the thermal expansion, a heat and moisture source in a patch of the floor, SUBGRID (the diffusivity varies, so its
 // exchange is tested), 400 steps. Splits: 2 along x, 2 along y, 2 x 2 (the corner and edge cells of the diagonal links).
 // Compared in every cell: T, Q, u. Gate: the largest absolute difference is 0.
+// Built with HEAT_MAP too (heat_map_domains): each source cell then has its own heat rate, so a rate that reaches the
+// wrong cell or the wrong domain changes T.
 
 #include "setup/setup.hpp"
 #include "physics_check.hpp"
@@ -42,7 +44,9 @@ public:
 		for(ulong n{ 0ull }; n < cells; n++) {
 			start_cell(lbm, n);
 		}
+#ifndef HEAT_MAP // with HEAT_MAP, start_cell() writes each source cell's rate
 		lbm.set_heat_rate(source_rate);
+#endif // HEAT_MAP
 		lbm.set_moisture_rate(source_rate);
 		lbm.set_inv_prandtl_t(inverse_prandtl);
 		lbm.run(steps);
@@ -105,6 +109,13 @@ private:
 		const bool in_patch_y{ y >= patch_from && y < patch_to };
 		if(z == 1u && in_patch_x && in_patch_y) { // the floor's source under the blob, across both cuts
 			lbm.flags[n] = TYPE_Y;
+#ifdef HEAT_MAP
+			const uint patch_cells{ patch_to - patch_from };
+			const uint row{ (y - patch_from) * patch_cells };
+			const uint place{ x - patch_from + row }; // 0 to 63: no two source cells have the same rate
+			const float share{ static_cast<float>(place) / static_cast<float>(patch_cells * patch_cells) };
+			lbm.heat[n] = source_rate * share;
+#endif // HEAT_MAP
 		}
 	}
 
@@ -130,7 +141,7 @@ private:
 
 } // namespace
 
-void main_setup() { // extensions: VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID MOISTURE SCALAR_FV
+void main_setup() { // extensions: VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID MOISTURE SCALAR_FV (and HEAT_MAP in heat_map_domains)
 	const DomainFields one = SplitRun::run(1u, 1u);
 	float t_peak{ 0.0f };
 	for(const float t : one.T) {

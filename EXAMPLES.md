@@ -1,6 +1,6 @@
 # Examples
 
-Complete list of all 42 FluidX3D-API examples included in the CMake build system. Every example except `benchmark` uses
+Complete list of all 43 FluidX3D-API examples included in the CMake build system. Every example except `benchmark` uses
 the Setup API ([README.md](README.md#setup-api)); its extensions are named in its `CMakeLists.txt`.
 
 ## All Examples
@@ -49,6 +49,7 @@ the Setup API ([README.md](README.md#setup-api)); its extensions are named in it
 | **rayleigh_benard** | FP16S, VOLUME_FORCE, TEMPERATURE, INTERACTIVE_GRAPHICS | - |
 | **thermal_convection** | FP16S, VOLUME_FORCE, TEMPERATURE, INTERACTIVE_GRAPHICS | - |
 | **convective_boundary_layer** | VOLUME_FORCE, TEMPERATURE, SUBGRID, THERMAL_DIFFUSIVITY_FIX, LEVEL_FORCING, MOISTURE, SCALAR_FV (one target with FP16S) | - |
+| **warm_and_cool_ground** | VOLUME_FORCE, TEMPERATURE, SUBGRID, THERMAL_DIFFUSIVITY_FIX, LEVEL_FORCING, SCALAR_FV, HEAT_MAP | - |
 
 `INTERACTIVE_GRAPHICS` opens a window; built with `GRAPHICS` instead, the same example writes its video (`sim.video()`)
 without one.
@@ -202,6 +203,7 @@ cmake --build build --target taylor_green_3d
 - **rayleigh_benard** - Rayleigh-Bénard convection
 - **thermal_convection** - Natural convection
 - **convective_boundary_layer** - Atmospheric convective boundary layer with moist air (see [research/convection/README.md](research/convection/README.md))
+- **warm_and_cool_ground** - A warm and a cool field side by side: a heat flux for each floor cell
 
 ### Other
 - **cylinder_duct** - Flow around cylinder in duct

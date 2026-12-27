@@ -42,3 +42,6 @@ fluidx3d_add_header_check(no_extensions)
 # the convection extensions of this fork: the atmosphere headers
 fluidx3d_add_header_check(convection EXTENSIONS
     VOLUME_FORCE TEMPERATURE SUBGRID THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING MOISTURE SCALAR_FV)
+# the same with a heat rate per floor cell: the headers' HEAT_MAP branches
+fluidx3d_add_header_check(convection_heat_map EXTENSIONS
+    VOLUME_FORCE TEMPERATURE SUBGRID THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING MOISTURE SCALAR_FV HEAT_MAP)

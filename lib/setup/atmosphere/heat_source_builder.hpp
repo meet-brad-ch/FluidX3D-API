@@ -5,7 +5,9 @@
 /// defines and the core (lbm.hpp).
 
 #include "setup/atmosphere/atmosphere_grid.hpp"
+#include "setup/atmosphere/heat_flux_map.hpp"
 #include "setup/atmosphere/heated_patch.hpp"
+#include "setup/core/setup_error.hpp"
 #include "setup/units/lattice_converter.hpp"
 #include "setup/units/units.hpp"
 
@@ -13,6 +15,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 #ifndef TEMPERATURE
 #error "setup/atmosphere/heat_source_builder.hpp needs TEMPERATURE in the EXTENSIONS"
@@ -21,18 +25,21 @@
 /// @brief What HeatSourceBuilder::apply() gave the core: the count of patch cells and the heat rate.
 struct SourceSummary {
     std::uint64_t patch_cells = 0u; ///< the number of cells of the first fluid level whose centre is in the patch
-    float heat_rate = 0.0f;         ///< the lattice temperature that a source cell gains per time step (LBM::set_heat_rate())
+    float heat_rate = 0.0f;         ///< the lattice temperature that a source cell gains per time step; with a heat flux map, the floor's mean
+    bool mapped = false;            ///< true when a heat flux map gives each floor cell its own rate
 };
 
 /// @brief Sets the floor's heating of an atmosphere: the source flags and the core's heat rate.
 ///
-/// Middle layer (L2). A temporary: make it with AtmosphereSimulation::heat_sources(), set the flux and the patch,
-/// call apply() once, after the start state (AtmosphereStartBuilder writes the walls' flags, and apply() writes over
-/// the flags of the source cells). It refers to the LBM, which must outlive it. apply() writes:
+/// Middle layer (L2). A temporary: make it with AtmosphereSimulation::heat_sources(), set the flux and the patch, or
+/// the heat flux map (HEAT_MAP), call apply() once, after the start state (AtmosphereStartBuilder writes the walls'
+/// flags, and apply() writes over the flags of the source cells). It refers to the LBM, which must outlive it. apply()
+/// writes:
 /// - the host flags: every cell of the first fluid level is a source (TYPE_Y) of the surface flux; under the patch
 ///   either the first level gets the core's fixed 4x rate (TYPE_X|TYPE_Y, PatchMode::SURFACE_LAYER) or the lowest N
 ///   fluid levels are sources (TYPE_Y, PatchMode::HEATED_LAYERS);
-/// - the core's heat rate per time step (LBM::set_heat_rate()).
+/// - the core's heat rate per time step: LBM::set_heat_rate(), or with HEAT_MAP the rate of each source cell in the
+///   host's LBM::heat (the uniform rate, 4 times it in a SURFACE_LAYER patch, or the map's).
 ///
 /// @code
 /// using namespace si::symbols;
@@ -63,10 +70,24 @@ public:
         patch_ = patch;
         return *this;
     }
+#ifdef HEAT_MAP
+    /// @brief Gives each floor cell its own heat flux, in place of surface_flux() and patch(). For a dry run only
+    /// (AtmosphereSimulation::run() refuses a map with moist air).
+    /// @param map the flux of each floor cell; apply() checks its size
+    /// @return this builder
+    HeatSourceBuilder& flux_map(HeatFluxMap map) {
+        map_ = std::move(map);
+        return *this;
+    }
+#endif // HEAT_MAP
 
     /// @brief Writes the source flags and the core's heat rate (see the class description).
     /// @return the number of patch cells on the first fluid level and the lattice heat rate
+    /// @throws SetupError when a heat flux map is used with a surface flux or a patch, or its size is not the floor's
     SourceSummary apply() {
+#ifdef HEAT_MAP
+        require_valid_map();
+#endif // HEAT_MAP
         const LevelGrid& levels = grid_.levels();
         const std::uint32_t first = levels.first_fluid();
         const PatchLayers p = patch_layers();
@@ -84,7 +105,18 @@ public:
         }
         const float heat_rate = converter_.heat_rate(flux_);
         s.heat_rate = heat_rate;
+#ifdef HEAT_MAP
+        if(map_) {
+            const si::KinematicHeatFlux mean_flux = map_->mean();
+            s.heat_rate = converter_.heat_rate(mean_flux);
+            s.mapped = true;
+            write_map_rates(*map_, first);
+        } else {
+            write_uniform_rates(heat_rate, first, top);
+        }
+#else
         lbm_.set_heat_rate(s.heat_rate);
+#endif // HEAT_MAP
         if(record_ != nullptr) {
             *record_ = s;
         }
@@ -162,10 +194,70 @@ private:
         }
     }
 
+#ifdef HEAT_MAP
+    /// @brief Checks the heat flux map before anything is written. Without a map there is nothing to check.
+    /// @throws SetupError when the map is used with a surface flux or a patch, or its size is not the floor's
+    void require_valid_map() const {
+        if(!map_) {
+            return;
+        }
+        const bool flux_given = flux_ != si::KinematicHeatFlux{ au::ZERO };
+        if(flux_given) {
+            throw SetupError("HeatSourceBuilder: surface_flux() and flux_map() cannot be used together (the map holds each cell's flux)");
+        }
+        if(patch_.active()) {
+            throw SetupError("HeatSourceBuilder: patch() and flux_map() cannot be used together (put the patch's flux into the map)");
+        }
+        map_->require_size(grid_.nx(), grid_.ny());
+    }
+
+    /// @brief Writes the map's rates into the first fluid level of LBM::heat.
+    /// @param map the flux of each floor cell, of the floor's size
+    /// @param first the first fluid level
+    void write_map_rates(const HeatFluxMap& map, std::uint32_t first) {
+        const std::uint32_t nx{ grid_.nx() };
+        const std::uint32_t ny{ grid_.ny() };
+        for(std::uint32_t y = 0u; y < ny; y++) {
+            for(std::uint32_t x = 0u; x < nx; x++) {
+                const si::KinematicHeatFlux cell_flux = map.at(x, y);
+                const float rate = converter_.heat_rate(cell_flux);
+                const ulong n = lbm_.index(x, y, first);
+                lbm_.heat[n] = rate;
+            }
+        }
+    }
+
+    /// @brief Writes the uniform rate into LBM::heat for each source cell that apply() flagged: the rate in a TYPE_Y
+    /// cell, 4 times the rate in a TYPE_X|TYPE_Y cell (as the core does without HEAT_MAP).
+    /// @param rate the floor's lattice heat rate per time step
+    /// @param first the first fluid level
+    /// @param top one past the last level that can hold a source
+    void write_uniform_rates(float rate, std::uint32_t first, std::uint32_t top) {
+        constexpr float patch_factor{ static_cast<float>(HeatedPatch::surface_layer_factor) };
+        const float patch_rate{ patch_factor * rate };
+        const ulong begin = lbm_.index(0u, 0u, first);
+        const ulong level_cells = lbm_.index(0u, 0u, 1u);
+        const ulong levels{ static_cast<ulong>(top - first) };
+        const ulong end{ begin + levels * level_cells };
+        for(ulong n = begin; n < end; n++) {
+            const uchar flag = lbm_.flags[n];
+            if(flag == TYPE_Y) {
+                lbm_.heat[n] = rate;
+            }
+            if(flag == (TYPE_X | TYPE_Y)) {
+                lbm_.heat[n] = patch_rate;
+            }
+        }
+    }
+#endif // HEAT_MAP
+
     LBM& lbm_;                                                  ///< the core, whose flags and heat rate apply() writes
     AtmosphereGrid grid_;                                       ///< the box's cells and levels
     si::LatticeConverter converter_;                            ///< the run's conversions
     si::KinematicHeatFlux flux_{ au::ZERO };                    ///< the floor's kinematic heat flux
     HeatedPatch patch_ = HeatedPatch::none();                   ///< the patch of stronger heating, or none
+#ifdef HEAT_MAP
+    std::optional<HeatFluxMap> map_{};                          ///< each floor cell's own flux, or none for the uniform flux
+#endif // HEAT_MAP
     SourceSummary* record_{};                                   ///< where apply() also writes its summary, or nullptr
 };

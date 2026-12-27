@@ -1,5 +1,9 @@
 #include "lbm.hpp"
 
+#if defined(HEAT_MAP)&&!defined(TEMPERATURE)
+#error HEAT_MAP (a heat rate per TYPE_Y cell, this fork) needs TEMPERATURE.
+#endif // HEAT_MAP
+
 
 
 Units units; // for unit conversion
@@ -35,6 +39,9 @@ uint bytes_per_cell_host() { // returns the number of Bytes per cell allocated i
 #ifdef MOISTURE
 	bytes_per_cell += 4u; // Q
 #endif // MOISTURE
+#ifdef HEAT_MAP
+	bytes_per_cell += 4u; // heat
+#endif // HEAT_MAP
 #endif // TEMPERATURE
 	return bytes_per_cell;
 }
@@ -59,6 +66,9 @@ uint bytes_per_cell_device() { // returns the number of Bytes per cell allocated
 	bytes_per_cell += 7u*sizeof(fpxx)+4u; // hi, Q
 #endif // SCALAR_FV
 #endif // MOISTURE
+#ifdef HEAT_MAP
+	bytes_per_cell += 4u; // heat
+#endif // HEAT_MAP
 #endif // TEMPERATURE
 #ifdef SCALAR_FV
 	bytes_per_cell += 20u; // fvR, fvT, fvT_half, fvRT, fvD
@@ -233,6 +243,15 @@ void LBM_Domain::allocate(Device& device) {
 	kernel_fv_full.add_parameters(level);
 #endif // LEVEL_FORCING
 #endif // SCALAR_FV
+#ifdef HEAT_MAP
+	heat = Memory<float>(device, N, 1u, true, true, 0.0f); // the temperature each TYPE_Y cell gains per time step (this fork); last in the argument lists: the indices of the earlier parameters stay
+#ifdef SCALAR_FV
+	kernel_fv_half.add_parameters(heat); // the finite volumes add the sources (the half stage has the same argument list and does not read it)
+	kernel_fv_full.add_parameters(heat);
+#else // SCALAR_FV
+	kernel_stream_collide.add_parameters(heat); // the D3Q7 lattice adds the sources
+#endif // SCALAR_FV
+#endif // HEAT_MAP
 
 #ifdef PARTICLES
 	particles = Memory<float>(device, (ulong)particles_N, 3u);
@@ -633,6 +652,9 @@ string LBM_Domain::device_defines(const Device_Info& device_info) const { return
 #ifdef SCALAR_FV
 	"\n	#define SCALAR_FV" // T (and Q) by finite volumes (this fork)
 #endif // SCALAR_FV
+#ifdef HEAT_MAP
+	"\n	#define HEAT_MAP" // a heat rate per TYPE_Y cell (this fork)
+#endif // HEAT_MAP
 
 #ifdef PARTICLES
 	"\n	#define PARTICLES"
@@ -941,6 +963,11 @@ LBM::LBM(const uint Nx, const uint Ny, const uint Nz, const uint Dx, const uint 
 		for(uint d=0u; d<D; d++) buffers_Q[d] = &(lbm_domain[d]->Q);
 		Q = Memory_Container(this, buffers_Q, "Q");
 #endif // MOISTURE
+#ifdef HEAT_MAP
+		Memory<float>** buffers_heat = new Memory<float>*[D];
+		for(uint d=0u; d<D; d++) buffers_heat[d] = &(lbm_domain[d]->heat);
+		heat = Memory_Container(this, buffers_heat, "heat");
+#endif // HEAT_MAP
 	} {
 #ifdef PARTICLES
 		particles = &(lbm_domain[0]->particles);
@@ -1084,6 +1111,9 @@ void LBM::initialize() { // write all data fields to device and call kernel_init
 #ifdef MOISTURE
 	for(uint d=0u; d<get_D(); d++) lbm_domain[d]->Q.enqueue_write_to_device(); // the start moisture field: the initialize kernel sets hi from it, as gi from T
 #endif // MOISTURE
+#ifdef HEAT_MAP
+	for(uint d=0u; d<get_D(); d++) lbm_domain[d]->heat.enqueue_write_to_device(); // the heat map the host filled (this fork)
+#endif // HEAT_MAP
 #ifdef SCALAR_FV
 	for(uint d=0u; d<get_D(); d++) lbm_domain[d]->enqueue_fv_init(); // the shifted fields from the fields just written (SCALAR_FV)
 #endif // SCALAR_FV

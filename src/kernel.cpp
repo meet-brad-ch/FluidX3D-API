@@ -1540,6 +1540,9 @@ string opencl_c_container() { return R( // ########################## begin of O
 )+"#ifdef SCALAR_FV"+R(
 	, global float* fvD // the diffusivity of every cell for fv_scalars() (this fork)
 )+"#endif"+R( // SCALAR_FV
+)+"#if defined(HEAT_MAP)&&!defined(SCALAR_FV)"+R(
+	, const global float* heat // the temperature each TYPE_Y cell gains per time step, a map in place of the one heat_rate (this fork); with SCALAR_FV, fv_scalars() reads it
+)+"#endif"+R( // HEAT_MAP && !SCALAR_FV
 )+") {"+R( // stream_collide()
 	const uxx n = get_global_id(0); // n = x+(y+z*Ny)*Nx
 )+"#ifdef CPU_BRANCHLESS_GUARD_CLAUSE"+R( // for CPUs, guard clause for halo/flags would cause thread divergence; avoid to continue as SIMD and enable unmasked SIMD load/store
@@ -1774,7 +1777,11 @@ string opencl_c_container() { return R( // ########################## begin of O
 			}
 )+"#endif"+R( // MOISTURE
 			if(flagsn&TYPE_Y) { // heat source cell: add heat_rate to the temperature, spread over the DDFs like the equilibrium at rest (weights 1/4 and 1/8, D3Q7)
+)+"#ifdef HEAT_MAP"+R(
+				const float rate = heat[n]; // the cell's own rate from the heat map (this fork)
+)+"#else"+R( // HEAT_MAP
 				const float rate = (flagsn&TYPE_X) ? 4.0f*heat_rate : heat_rate; // TYPE_X|TYPE_Y: the heated patch, four times the floor's flux in the surface layer itself
+)+"#endif"+R( // HEAT_MAP
 				ghn[0] = fma(0.25f, rate, ghn[0]);
 				for(uint i=1u; i<7u; i++) ghn[i] = fma(0.125f, rate, ghn[i]);
 			}
@@ -2222,6 +2229,9 @@ string opencl_c_container() { return R( // ########################## begin of O
 )+"#ifdef LEVEL_FORCING"+R(
 	, const global float* level
 )+"#endif"+R( // LEVEL_FORCING
+)+"#ifdef HEAT_MAP"+R(
+	, const global float* heat // the temperature each TYPE_Y cell gains per time step, a map in place of the one heat_rate (this fork)
+)+"#endif"+R( // HEAT_MAP
 )+") {"+R( // fv_scalars(): one stage of the midpoint step with the step's link fluxes. The half stage (full 0) takes the face
 	// values from phi^n and writes phi at the half step, (rho phi + F/2) / (rho_FV + M/2); the full stage (full 1) takes
 	// them from the half-step phi and writes rho phi + F + the sources, rho_FV + M (M = -sum psi, the mass change), phi =
@@ -2263,7 +2273,11 @@ string opencl_c_container() { return R( // ########################## begin of O
 )+"#else"+R( // MOISTURE
 	float rt = fvRT[n]+fv_change(fvT_half, n, xyz, j, flags, fvD, fi, t_next, &mass);
 )+"#endif"+R( // MOISTURE
+)+"#ifdef HEAT_MAP"+R(
+	if(flagsn&TYPE_Y) rt += heat[n]; // the cell's own rate from the heat map
+)+"#else"+R( // HEAT_MAP
 	if(flagsn&TYPE_Y) rt += (flagsn&TYPE_X) ? 4.0f*heat_rate : heat_rate; // the floor's heat source (TYPE_X|TYPE_Y: the patch)
+)+"#endif"+R( // HEAT_MAP
 )+"#ifdef LEVEL_FORCING"+R(
 	const float rT = level[8u*xyz.z+2u]; // the sponge's temperature relaxation rho_FV r (theta_ref - theta), theta_ref = T_ref - 1
 	if(rT>0.0f) rt += rho*rT*((level[8u*xyz.z+3u]-1.0f)-fvT[n]);

@@ -41,6 +41,7 @@ add_subdirectory(colliding_droplets)
 add_subdirectory(rayleigh_benard)
 add_subdirectory(thermal_convection)
 add_subdirectory(convective_boundary_layer)
+add_subdirectory(warm_and_cool_ground)
 
 # Examples kept outside this repository: each folder holds a CMakeLists.txt with add_fluidx3d_example() calls, built
 # with this tree's core, Setup API and configurations (-DFLUIDX3D_EXTERNAL_EXAMPLES="C:/path/a;C:/path/b")

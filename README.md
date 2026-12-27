@@ -14,7 +14,7 @@ and a model for atmospheric convection. The lattice Boltzmann core is the core o
 
 ## What FluidX3D-API adds
 
-- **A CMake build.** Each of the 42 examples is a separate build target, with its extensions in its own
+- **A CMake build.** Each of the 43 examples is a separate build target, with its extensions in its own
   `CMakeLists.txt`. You select an example with `cmake --build build --target <example>`, not by an edit of the source
   code. Examples with different extensions build in one build tree. CMake fetches the dependencies. The build works
   with Visual Studio, VS Code, CLion and Qt Creator.
@@ -34,7 +34,7 @@ and a model for atmospheric convection. The lattice Boltzmann core is the core o
 |---|---|
 | [BUILD.md](BUILD.md) | How to build on Windows, Linux and macOS |
 | [CMAKE.md](CMAKE.md) | The build architecture, the unity build, how to add examples, applications outside the repository, Python modules |
-| [EXAMPLES.md](EXAMPLES.md) | All 42 examples, their extensions and the STL files they need |
+| [EXAMPLES.md](EXAMPLES.md) | All 43 examples, their extensions and the STL files they need |
 | [SETUP_API.md](SETUP_API.md) | How to write a simulation with the Setup API |
 | [lib/setup/README.md](lib/setup/README.md) | The layout, the conventions and the tests of the Setup API (`ctest -L "unit\|physics"`) |
 | [research/convection/README.md](research/convection/README.md) | Atmospheric convection: the features, how to use them, their limits, the validation, the references |

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "setup/atmosphere/atmosphere_grid.hpp"
+#include "setup/atmosphere/heat_flux_map.hpp"
 #include "setup/atmosphere/heated_patch.hpp"
 #include "setup/atmosphere/sounding.hpp"
 #include "setup/atmosphere/sponge_profile.hpp"
@@ -80,16 +81,22 @@ struct ColumnExtent {
 /// @brief The heating (and, in a moist run, the evaporation) at the floor.
 ///
 /// The floor heats the air above it with a uniform kinematic heat flux. A heated patch adds stronger heating in one
-/// round area, which anchors a thermal. In a moist run, the floor also gives off water: the moisture flux follows
-/// from the heat flux and the Bowen ratio (moisture_flux()). The default heat flux is Sullivan and Patton 2011's
-/// 0.24 K m/s, without a patch.
+/// round area, which anchors a thermal. A heat flux map gives each floor cell its own flux instead (from_map()). In a
+/// moist run, the floor also gives off water: the moisture flux follows from the heat flux and the Bowen ratio
+/// (moisture_flux()). The default heat flux is Sullivan and Patton 2011's 0.24 K m/s, without a patch and without a
+/// map.
 struct SurfaceForcing {
     static constexpr si::KinematicHeatFlux sp2011_flux = (au::kelvins * au::meters / au::second)(0.24); ///< Sullivan and Patton 2011's floor heat flux
 
     si::KinematicHeatFlux flux = sp2011_flux;                                   ///< the floor's kinematic heat flux w'θ' (the sensible heat flux over ρ cp)
     HeatedPatch patch = HeatedPatch::none();                                    ///< the round patch of stronger heating, or HeatedPatch::none()
     double bowen = 0.5;                                                         ///< the Bowen ratio B (sensible over latent heat flux, a ratio, more than 0), used only by a moist run
+    std::optional<HeatFluxMap> map{};                                           ///< each floor cell's own flux, or none for the uniform flux; with a map, flux is the map's mean (from_map() sets both), and the run is dry and has no patch
 
+    /// @brief Makes the forcing of a floor that heats each cell with its own flux. It needs HEAT_MAP in the build.
+    /// @param map the flux of each floor cell
+    /// @return the forcing: the map, the map's mean as the flux, no patch
+    static SurfaceForcing from_map(HeatFluxMap map);
     /// @brief Gives the floor's moisture flux of a moist run from the heat flux and the Bowen ratio:
     /// E = flux cp / (Lv B), the rule of the MicroHH reference runs.
     /// @return the kinematic moisture flux (kg of water per kg of air, times m/s)
@@ -166,7 +173,7 @@ public:
     /// @param grid the cells that the extent and the cell size give
     virtual void column(const ColumnExtent& extent, const AtmosphereGrid& grid) = 0;
     /// @brief Receives the floor's heating.
-    /// @param surface the heat flux, the patch and the Bowen ratio
+    /// @param surface the heat flux, the patch, the Bowen ratio and the heat flux map
     virtual void surface(const SurfaceForcing& surface) = 0;
     /// @brief Receives the held wind.
     /// @param wind the target and the nudging time scale, or none without wind
@@ -234,8 +241,9 @@ public:
     /// @param extent the box's extent west to east and south to north, and the lid rule
     /// @return a copy with the extent
     CblDescription with_extent(ColumnExtent extent) const;
-    /// @brief Replaces the floor's heating. Checked by validate() (the patch inside the box).
-    /// @param surface the heat flux, the patch and the Bowen ratio
+    /// @brief Replaces the floor's heating. Checked by validate() (the patch inside the box, the map's size) and by
+    /// ConvectiveBoundaryLayer (a heat flux map needs HEAT_MAP in the build).
+    /// @param surface the heat flux, the patch and the Bowen ratio, or SurfaceForcing::from_map()
     /// @return a copy with the forcing
     CblDescription with_surface(SurfaceForcing surface) const;
     /// @brief Replaces the held wind.
@@ -273,9 +281,10 @@ public:
     /// @throws SetupError that names the first fault, checked in this order: a tabulated sounding without theta_0; a
     /// cell size that is not a float exactly; an interval shorter than half a time step; a spin-up or recorded time
     /// that is not a whole number of intervals; a box less than one cell across; a cell size larger than zi / 10; the
-    /// lid not above zi; a sponge that does not start below the lid; a patch that is not inside the box; a floor heat
-    /// flux, a nudging time scale, a gravity or a carrier that is not more than 0; a start noise block that the cell
-    /// size does not divide; a moist run without total water in the sounding; a split along z
+    /// lid not above zi; a sponge that does not start below the lid; a patch that is not inside the box; a heat
+    /// flux map with a patch, in a moist run, of another size than the floor, or whose mean is not the forcing's flux;
+    /// a floor heat flux, a nudging time scale, a gravity or a carrier that is not more than 0; a start noise block
+    /// that the cell size does not divide; a moist run without total water in the sounding; a split along z
     void validate() const;
 
     /// @brief Gives the cells of the box: the extents and the lid height in whole cells (rounded to the nearest).
@@ -358,6 +367,11 @@ private:
     /// @throws SetupError when the patch's radius is larger than half the box's width, or the patch reaches past the
     /// box's south or north edge
     void validate_patch(const AtmosphereGrid& g) const;
+    /// @brief Checks the heat flux map. Without a map there is nothing to check.
+    /// @param g the cells of the box
+    /// @throws SetupError when the map is used with a patch or in a moist run, the map's size is not the floor's, or
+    /// the forcing's flux is not the map's mean
+    void validate_map(const AtmosphereGrid& g) const;
     /// @brief Checks the values that the run divides by or scales with: the floor's heat flux, the nudging's time
     /// scale, gravity and the carrier (BoussinesqBuoyancy), and the start noise's block against the cell size
     /// (StartNoise::sequence()).

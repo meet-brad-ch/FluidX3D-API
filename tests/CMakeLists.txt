@@ -65,6 +65,7 @@ fluidx3d_add_test(fluidx3d_setup_tests
         unit/sponge_profile_test.cpp
         unit/start_noise_test.cpp
         unit/heated_patch_test.cpp
+        unit/heat_flux_map_test.cpp
         unit/boundary_layer_diagnostics_test.cpp
         unit/run_checks_test.cpp
         unit/wind_nudging_test.cpp

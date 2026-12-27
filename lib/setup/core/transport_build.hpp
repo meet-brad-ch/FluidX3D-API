@@ -25,6 +25,9 @@ inline TransportBuild current_build() {
 #ifdef MOISTURE
     build.moisture = true;
 #endif // MOISTURE
+#ifdef HEAT_MAP
+    build.heat_map = true;
+#endif // HEAT_MAP
 #ifdef LEVEL_FORCING
     build.level_forcing = true;
 #endif // LEVEL_FORCING

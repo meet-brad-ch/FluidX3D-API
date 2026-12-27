@@ -21,6 +21,7 @@ add_library(fluidx3d_setup STATIC
     atmosphere/sponge_profile.cpp
     atmosphere/start_noise.cpp
     atmosphere/heated_patch.cpp
+    atmosphere/heat_flux_map.cpp
     atmosphere/boundary_layer_diagnostics.cpp
     atmosphere/run_checks.cpp
     atmosphere/wind_nudging.cpp

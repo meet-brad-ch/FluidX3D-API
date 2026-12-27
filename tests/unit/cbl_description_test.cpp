@@ -195,6 +195,53 @@ TEST(CblDescription, ValidateNamesEachFault) {
     EXPECT_THROW(CblDescription().with_sounding(default_sounding, 0.0 * m), SetupError);
 }
 
+/// @brief Makes a heat flux map with one flux in every cell.
+/// @param nx the cells along x
+/// @param ny the cells along y
+/// @return the map, 0.262 K m/s everywhere
+HeatFluxMap even_map(std::uint32_t nx, std::uint32_t ny) {
+    const std::size_t cells = (std::size_t)nx * (std::size_t)ny;
+    const si::KinematicHeatFlux flux = 0.262 * K * m / s;
+    const std::vector<si::KinematicHeatFlux> fluxes(cells, flux);
+    const HeatFluxMap map = HeatFluxMap::of(nx, ny, fluxes);
+    return map;
+}
+
+// a heat flux map: from_map() gives a valid forcing whose flux is the map's mean, without a patch
+TEST(CblDescription, HeatFluxMapGivesTheMeanFlux) {
+    const std::vector<si::KinematicHeatFlux> fluxes{ 0.1 * K * m / s, 0.4 * K * m / s };
+    const HeatFluxMap uneven = HeatFluxMap::of(2u, 1u, fluxes);
+    const SurfaceForcing forcing = SurfaceForcing::from_map(uneven);
+    const double flux = forcing.flux.in(K * m / s);
+    EXPECT_DOUBLE_EQ(flux, 0.25);
+    ASSERT_TRUE(forcing.map.has_value());
+    EXPECT_FALSE(forcing.patch.active());
+    const HeatFluxMap map = even_map(128u, 128u);
+    const SurfaceForcing even = SurfaceForcing::from_map(map);
+    const CblDescription mapped = quick().with_surface(even);
+    EXPECT_NO_THROW(mapped.validate());
+}
+
+// each fault of a heat flux map, named
+TEST(CblDescription, ValidateNamesEachHeatFluxMapFault) {
+    const HeatFluxMap map = even_map(128u, 128u); // the quick preset's floor
+    const SurfaceForcing even = SurfaceForcing::from_map(map);
+    const CblDescription moist = quick().with_surface(even).with_moisture(true);
+    expect_fault(moist, "dry run");
+    SurfaceForcing with_patch = even;
+    with_patch.patch = HeatedPatch::disc(40.0 * m, 0.0 * m, PatchMode::SURFACE_LAYER);
+    const CblDescription map_and_patch = quick().with_surface(with_patch);
+    expect_fault(map_and_patch, "heated patch cannot be used together");
+    const HeatFluxMap small_map = even_map(64u, 128u);
+    const SurfaceForcing small = SurfaceForcing::from_map(small_map);
+    const CblDescription wrong_size = quick().with_surface(small);
+    expect_fault(wrong_size, "the map has 64 x 128 cells, the floor has 128 x 128");
+    SurfaceForcing other_flux = even;
+    other_flux.flux = 0.1 * K * m / s;
+    const CblDescription not_the_mean = quick().with_surface(other_flux);
+    expect_fault(not_the_mean, "the map's mean");
+}
+
 // the forcing and the numerics that the run divides by or scales with, refused before the build
 TEST(CblDescription, ValidateRefusesForcingAndNumericsNotAboveZero) {
     const PowerLawWind target = PowerLawWind(5.0 * m / s, 100.0 * m, 0.25, 0.0 * deg);

@@ -37,6 +37,7 @@ fluidx3d_add_physics_test(sdf_domains)
 fluidx3d_add_physics_test(domains_flow EXTENSIONS FP16S EQUILIBRIUM_BOUNDARIES SUBGRID)
 # The convection extensions of this fork (research/convection/README.md). Each test runs in seconds to a few minutes.
 fluidx3d_add_physics_test(heat_source EXTENSIONS TEMPERATURE)
+fluidx3d_add_physics_test(heat_map EXTENSIONS TEMPERATURE HEAT_MAP)
 fluidx3d_add_physics_test(eddy_heat_diffusivity EXTENSIONS EQUILIBRIUM_BOUNDARIES TEMPERATURE SUBGRID)
 fluidx3d_add_physics_test(thermal_diffusivity EXTENSIONS TEMPERATURE)
 # The same test with THERMAL_DIFFUSIVITY_FIX: alpha is the diffusivity
@@ -58,6 +59,14 @@ fluidx3d_add_physics_test(atmosphere_profiles EXTENSIONS VOLUME_FORCE TEMPERATUR
 set_target_properties(physics_atmosphere_profiles_setup PROPERTIES FLUIDX3D_PRECISE_FLOAT ON)
 target_include_directories(physics_atmosphere_profiles_setup PRIVATE ${PROJECT_SOURCE_DIR}/tests/unit) # golden_capture.hpp
 target_compile_definitions(physics_atmosphere_profiles_setup PRIVATE FLUIDX3D_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/golden")
+# ... also in a build with HEAT_MAP, where the uniform flux and the patch go through LBM::heat
+fluidx3d_add_physics_test(atmosphere_profiles_heat_map SOURCE atmosphere_profiles EXTENSIONS VOLUME_FORCE TEMPERATURE SUBGRID THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING MOISTURE SCALAR_FV HEAT_MAP TIMEOUT 900)
+set_target_properties(physics_atmosphere_profiles_heat_map_setup PROPERTIES FLUIDX3D_PRECISE_FLOAT ON)
+target_include_directories(physics_atmosphere_profiles_heat_map_setup PRIVATE ${PROJECT_SOURCE_DIR}/tests/unit) # golden_capture.hpp
+target_compile_definitions(physics_atmosphere_profiles_heat_map_setup PRIVATE FLUIDX3D_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/golden")
+# A heat flux map through the atmosphere API: its cells, the set-up's hash, an even map against the uniform flux, the refusals
+fluidx3d_add_physics_test(atmosphere_heat_map EXTENSIONS VOLUME_FORCE TEMPERATURE SUBGRID THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING SCALAR_FV HEAT_MAP)
+set_target_properties(physics_atmosphere_heat_map_setup PROPERTIES FLUIDX3D_PRECISE_FLOAT ON)
 # The per-level forcing: the wind nudging, the sponge's damping and temperature relaxation, two domains against one
 fluidx3d_add_physics_test(level_forcing EXTENSIONS VOLUME_FORCE TEMPERATURE LEVEL_FORCING)
 fluidx3d_add_physics_test(level_forcing_fix SOURCE level_forcing EXTENSIONS VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING)
@@ -67,6 +76,7 @@ fluidx3d_add_physics_test(moist_buoyancy EXTENSIONS VOLUME_FORCE TEMPERATURE THE
 # The same tests with SCALAR_FV (heat and water by finite volumes), a moist thermal against its dry twin (SCALAR_FV only:
 # the D3Q7 moisture lattice does not keep a uniform qt uniform), and the heat budget with buoyancy
 fluidx3d_add_physics_test(heat_source_fv SOURCE heat_source EXTENSIONS TEMPERATURE THERMAL_DIFFUSIVITY_FIX SCALAR_FV)
+fluidx3d_add_physics_test(heat_map_fv SOURCE heat_map EXTENSIONS TEMPERATURE THERMAL_DIFFUSIVITY_FIX SCALAR_FV HEAT_MAP)
 fluidx3d_add_physics_test(thermal_diffusivity_fv SOURCE thermal_diffusivity EXTENSIONS TEMPERATURE THERMAL_DIFFUSIVITY_FIX SCALAR_FV)
 fluidx3d_add_physics_test(eddy_heat_diffusivity_fv SOURCE eddy_heat_diffusivity EXTENSIONS EQUILIBRIUM_BOUNDARIES TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID SCALAR_FV)
 fluidx3d_add_physics_test(level_forcing_fv SOURCE level_forcing EXTENSIONS VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX LEVEL_FORCING SCALAR_FV)
@@ -76,3 +86,5 @@ fluidx3d_add_physics_test(moist_bubble_fv SOURCE moist_bubble EXTENSIONS VOLUME_
 fluidx3d_add_physics_test(heat_conservation_fv SOURCE heat_conservation EXTENSIONS VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID SCALAR_FV TIMEOUT 900)
 # SCALAR_FV across domains: 2 along x, 2 along y and 2 x 2 bit-identical to one domain
 fluidx3d_add_physics_test(scalar_fv_domains EXTENSIONS VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID MOISTURE SCALAR_FV)
+# ... and with a heat rate per source cell
+fluidx3d_add_physics_test(heat_map_domains SOURCE scalar_fv_domains EXTENSIONS VOLUME_FORCE TEMPERATURE THERMAL_DIFFUSIVITY_FIX SUBGRID MOISTURE SCALAR_FV HEAT_MAP)

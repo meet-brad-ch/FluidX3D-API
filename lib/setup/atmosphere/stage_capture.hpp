@@ -158,12 +158,16 @@ public:
     /// noise_hash.txt and fingerprint.txt.
     /// @param folder the capture folder (created when it is missing)
     /// @param run the run, built and not yet run; it must outlive the capture
-    /// @throws SetupError when a file cannot be opened or written, a text cannot be formatted, or a moist run's Bowen
-    /// ratio is not more than 0 (write_moisture())
+    /// @throws SetupError when the run has a heat flux map (the capture's files have no place for it), a file cannot be
+    /// opened or written, a text cannot be formatted, or a moist run's Bowen ratio is not more than 0
+    /// (write_moisture())
     /// @throws std::filesystem::filesystem_error when the folder cannot be created
     StageCapture(const std::filesystem::path& folder, ConvectiveBoundaryLayer& run) : folder_(folder), run_(run) {
-        std::filesystem::create_directories(folder_);
         const CblDescription& d = run.description();
+        if(d.surface().map) {
+            throw SetupError("StageCapture: a run with a heat flux map cannot be captured (the capture files hold one uniform flux)");
+        }
+        std::filesystem::create_directories(folder_);
         const std::optional<WindForcing>& held_wind = d.wind();
         if(held_wind.has_value()) {
             const WindForcing& held = *held_wind;

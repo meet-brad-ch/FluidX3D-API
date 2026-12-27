@@ -37,6 +37,7 @@
 #include "setup/atmosphere/sponge_profile.hpp"
 #include "setup/atmosphere/start_noise.hpp"
 #include "setup/atmosphere/heated_patch.hpp"
+#include "setup/atmosphere/heat_flux_map.hpp"
 #include "setup/atmosphere/boundary_layer_diagnostics.hpp"
 #include "setup/atmosphere/run_checks.hpp"
 #include "setup/atmosphere/wind_nudging.hpp"
